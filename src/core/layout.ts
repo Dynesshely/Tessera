@@ -108,13 +108,38 @@ export function findTemplate(id: string): LayoutTemplate | undefined {
   return TEMPLATES.find((x) => x.id === id);
 }
 
+/**
+ * 单轴上限 200、总格数上限 10000（100×100）。
+ * 这不是产品意义上的"限制"，纯粹是防呆：手滑输入 9999 会把 rects 撑到上亿个对象而卡死标签页。
+ * 实际使用（哪怕 50×50 的照片墙）都远在阈值之内。
+ */
+export const MAX_GRID_AXIS = 200;
+export const MAX_GRID_CELLS = 10000;
+
+export function normalizeGrid(cols: number, rows: number): { cols: number; rows: number } {
+  let c = Math.max(1, Math.min(MAX_GRID_AXIS, Math.round(Number(cols) || 1)));
+  let r = Math.max(1, Math.min(MAX_GRID_AXIS, Math.round(Number(rows) || 1)));
+  if (c * r > MAX_GRID_CELLS) {
+    // 按比例回缩，保持用户想要的形状（200×200 → 100×100，而不是 50×200）
+    const k = Math.sqrt(MAX_GRID_CELLS / (c * r));
+    c = Math.max(1, Math.floor(c * k));
+    r = Math.max(1, Math.floor(r * k));
+    while (c * r > MAX_GRID_CELLS) {
+      if (c >= r) c -= 1;
+      else r -= 1;
+    }
+  }
+  return { cols: Math.max(1, c), rows: Math.max(1, r) };
+}
+
 /** 自定义等分网格 */
 export function uniformGrid(cols: number, rows: number): LayoutTemplate {
+  const { cols: c, rows: r } = normalizeGrid(cols, rows);
   const cells: CellSpec[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) cells.push({ c, r, cs: 1, rs: 1 });
+  for (let row = 0; row < r; row++) {
+    for (let col = 0; col < c; col++) cells.push({ c: col, r: row, cs: 1, rs: 1 });
   }
-  return { id: `custom-${cols}x${rows}`, name: `自定义 ${cols}×${rows}`, cols, rows, cells };
+  return { id: `custom-${c}x${r}`, name: `自定义 ${c}×${r}`, cols: c, rows: r, cells };
 }
 
 export interface Insets {

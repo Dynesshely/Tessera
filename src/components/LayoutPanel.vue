@@ -50,13 +50,35 @@ function ratioActive(w: number, h: number): boolean {
   return Math.abs(project.ratio.w / project.ratio.h - w / h) < 1e-6;
 }
 
+function commit(cols: number, rows: number): void {
+  setCustomGrid(cols, rows);
+  draftCols.value = project.customCols;
+  draftRows.value = project.customRows;
+}
+
 function step(which: 'cols' | 'rows', delta: number): void {
   const cols = which === 'cols' ? draftCols.value + delta : draftCols.value;
   const rows = which === 'rows' ? draftRows.value + delta : draftRows.value;
-  draftCols.value = Math.max(1, Math.min(8, cols));
-  draftRows.value = Math.max(1, Math.min(8, rows));
-  setCustomGrid(draftCols.value, draftRows.value);
+  commit(cols, rows);
 }
+
+function onAxis(which: 'cols' | 'rows', e: Event): void {
+  const v = Number((e.target as HTMLInputElement).value) || 1;
+  commit(which === 'cols' ? v : draftCols.value, which === 'rows' ? v : draftRows.value);
+}
+
+function setSquare(n: number): void {
+  commit(n, n);
+}
+
+const gridCells = computed(() => draftCols.value * draftRows.value);
+const SQUARES = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20];
+
+function squareActive(n: number): boolean {
+  return project.templateId === `custom-${n}x${n}`;
+}
+
+const heavy = computed(() => gridCells.value > 400);
 </script>
 
 <template>
@@ -92,28 +114,58 @@ function step(which: 'cols' | 'rows', delta: number): void {
     </section>
 
     <section class="space-y-2">
-      <p class="label">自定义网格</p>
+      <div class="flex items-baseline justify-between">
+        <p class="label">自定义网格</p>
+        <span class="text-[11px] tabular-nums" :class="heavy ? 'text-amber-300' : 'text-slate-400'">
+          {{ draftCols }} × {{ draftRows }} = {{ gridCells }} 格
+        </span>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <div class="rounded-xl border border-white/10 bg-white/5 p-2">
           <p class="text-[11px] text-slate-400">列数</p>
           <div class="mt-1 flex items-center gap-1">
-            <button class="btn btn-icon h-7 w-7" @click="step('cols', -1)">−</button>
-            <span class="flex-1 text-center text-[13px] tabular-nums text-slate-100">{{ draftCols }}</span>
-            <button class="btn btn-icon h-7 w-7" @click="step('cols', 1)">+</button>
+            <button class="btn btn-icon h-7 w-7 shrink-0" title="减一列" @click="step('cols', -1)">−</button>
+            <input
+              :value="draftCols"
+              type="number"
+              min="1"
+              class="field h-8 px-1 py-0 text-center text-[13px] tabular-nums"
+              @change="onAxis('cols', $event)"
+            />
+            <button class="btn btn-icon h-7 w-7 shrink-0" title="加一列" @click="step('cols', 1)">+</button>
           </div>
         </div>
         <div class="rounded-xl border border-white/10 bg-white/5 p-2">
           <p class="text-[11px] text-slate-400">行数</p>
           <div class="mt-1 flex items-center gap-1">
-            <button class="btn btn-icon h-7 w-7" @click="step('rows', -1)">−</button>
-            <span class="flex-1 text-center text-[13px] tabular-nums text-slate-100">{{ draftRows }}</span>
-            <button class="btn btn-icon h-7 w-7" @click="step('rows', 1)">+</button>
+            <button class="btn btn-icon h-7 w-7 shrink-0" title="减一行" @click="step('rows', -1)">−</button>
+            <input
+              :value="draftRows"
+              type="number"
+              min="1"
+              class="field h-8 px-1 py-0 text-center text-[13px] tabular-nums"
+              @change="onAxis('rows', $event)"
+            />
+            <button class="btn btn-icon h-7 w-7 shrink-0" title="加一行" @click="step('rows', 1)">+</button>
           </div>
         </div>
       </div>
-      <p class="text-[11px] text-slate-500">
-        等分网格，1–8 行 / 列；已有图片会自动重新铺满。
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          v-for="n in SQUARES"
+          :key="n"
+          class="chip"
+          :class="{ 'chip-on': squareActive(n) }"
+          @click="setSquare(n)"
+        >
+          {{ n }}×{{ n }}
+        </button>
+      </div>
+      <p class="text-[11px] leading-relaxed text-slate-500">
+        行列直接在输入框里填，不设实际上限（单轴 1–200、总计 ≤ 10000 格，纯粹防止手滑输入把标签页卡死）；
+        已有图片会自动重新铺满。
         <span v-if="isCustom" class="text-amber-200">当前使用自定义网格。</span>
+        <span v-if="heavy" class="block text-amber-300/90">格子较多（{{ gridCells }}），拖动与导出会明显变慢。</span>
       </p>
     </section>
 

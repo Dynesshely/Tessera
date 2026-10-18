@@ -42,7 +42,7 @@ function onDragStart(e: DragEvent, id: string): void {
 </script>
 
 <template>
-  <aside class="flex min-h-0 shrink-0 flex-col border-white/10 bg-abyss-850/60 backdrop-blur-xl lg:w-56 lg:border-r">
+  <aside class="flex min-h-0 shrink-0 flex-col border-white/10 bg-abyss-850/60 backdrop-blur-xl lg:w-64 lg:border-r">
     <div class="flex items-center gap-2 border-b border-white/10 px-3 py-2.5">
       <span class="label">图片</span>
       <span class="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-300">{{ images.length }}</span>
@@ -64,7 +64,10 @@ function onDragStart(e: DragEvent, id: string): void {
       <input ref="fileInput" type="file" accept="image/*" multiple class="hidden" @change="onPick" />
     </div>
 
-    <div class="no-scrollbar flex gap-2 overflow-x-auto p-2.5 lg:grid lg:max-h-none lg:flex-1 lg:grid-cols-2 lg:overflow-y-auto">
+    <!-- items-start / content-start / auto-rows-min：避免 grid 行被 flex-1 的剩余高度平均拉高 -->
+    <div
+      class="no-scrollbar flex items-start gap-2 overflow-x-auto p-2.5 lg:grid lg:max-h-none lg:flex-1 lg:auto-rows-min lg:grid-cols-2 lg:content-start lg:items-stretch lg:overflow-y-auto"
+    >
       <button
         v-for="img in images"
         :key="img.id"
@@ -83,7 +86,7 @@ function onDragStart(e: DragEvent, id: string): void {
           ×{{ usage.get(img.id) }}
         </span>
         <span
-          class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-abyss-950/90 to-transparent px-1.5 pb-1 pt-4 text-left text-[10px] text-slate-300"
+          class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-abyss-950 via-abyss-950/85 to-transparent px-1.5 pb-1 pt-5 text-left text-[10px] font-medium text-slate-100"
         >
           {{ img.name }}
         </span>

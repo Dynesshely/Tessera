@@ -20,6 +20,7 @@ import { fromCanvas, fromBlob, fromFile, imageKey, makeThumb, type SourceImage }
 import {
   computeRects,
   findTemplate,
+  normalizeGrid,
   uniformGrid,
   type Insets,
   type LayoutTemplate,
@@ -41,7 +42,10 @@ export interface ProjectState {
   backgroundImageId: string | null;
   watermark: WatermarkState;
   cells: CellState[];
+  /** @deprecated 旧存档字段，仅为兼容读取 */
   imageIds: string[];
+  /** 图片池的顺序与名字（恢复后名称不丢） */
+  imageMeta: { id: string; name: string }[];
   filenamePrefix: string;
 }
 
@@ -79,6 +83,7 @@ export const project = reactive<ProjectState>({
   },
   cells: [],
   imageIds: [],
+  imageMeta: [],
   filenamePrefix: 'tessera',
 });
 
@@ -107,7 +112,7 @@ export function notify(message: string, ms = 2600): void {
 
 export const template = computed<LayoutTemplate>(() => {
   if (project.templateId.startsWith('custom-')) {
-    return uniformGrid(clampInt(project.customCols, 1, 8), clampInt(project.customRows, 1, 8));
+    return uniformGrid(project.customCols, project.customRows);
   }
   return findTemplate(project.templateId) ?? uniformGrid(2, 2);
 });
@@ -158,8 +163,9 @@ export function setTemplate(id: string): void {
 }
 
 export function setCustomGrid(cols: number, rows: number): void {
-  project.customCols = clampInt(cols, 1, 8);
-  project.customRows = clampInt(rows, 1, 8);
+  const g = normalizeGrid(cols, rows);
+  project.customCols = g.cols;
+  project.customRows = g.rows;
   project.templateId = `custom-${project.customCols}x${project.customRows}`;
   syncCells();
   reflowImages();
@@ -193,6 +199,7 @@ function reflowImages(): void {
 export async function addImage(image: SourceImage): Promise<void> {
   images.value = [...images.value, image];
   project.imageIds = images.value.map((i) => i.id);
+  project.imageMeta = images.value.map((i) => ({ id: i.id, name: i.name }));
   await idbSet(imageKey(image.id), image.blob);
   const target = project.cells.findIndex((c) => !c.imageId);
   const idx = target >= 0 ? target : 0;
@@ -244,6 +251,7 @@ export async function loadAllSamples(): Promise<void> {
 export function removeImage(id: string): void {
   images.value = images.value.filter((i) => i.id !== id);
   project.imageIds = images.value.map((i) => i.id);
+  project.imageMeta = images.value.map((i) => ({ id: i.id, name: i.name }));
   for (const c of project.cells) {
     if (c.imageId === id) c.imageId = null;
   }
@@ -258,6 +266,7 @@ export function clearAllImages(): void {
   for (const img of images.value) void idbDel(imageKey(img.id));
   images.value = [];
   project.imageIds = [];
+  project.imageMeta = [];
   project.backgroundImageId = null;
   selectedSource.value = null;
   for (const c of project.cells) c.imageId = null;
@@ -482,6 +491,7 @@ async function saveNow(): Promise<void> {
     ratio: { ...project.ratio },
     watermark: { ...project.watermark },
     imageIds: images.value.map((i) => i.id),
+    imageMeta: images.value.map((i) => ({ id: i.id, name: i.name })),
   };
   await idbSet(PROJECT_KEY, payload);
   await idbSet(IMAGE_LIST_KEY, images.value.map((i) => i.id));
@@ -541,13 +551,16 @@ async function restore(saved: ProjectState): Promise<void> {
     watermark: { ...saved.watermark },
   });
 
+  const meta = saved.imageMeta?.length
+    ? saved.imageMeta
+    : (saved.imageIds ?? []).map((id) => ({ id, name: '' }));
   const loaded: SourceImage[] = [];
-  for (const id of saved.imageIds ?? []) {
-    const blob = await idbGet<Blob>(imageKey(id));
+  for (const item of meta) {
+    const blob = await idbGet<Blob>(imageKey(item.id));
     if (!blob) continue;
     try {
-      const img = await fromBlob(blob, `图片 ${loaded.length + 1}`, id);
-      loaded.push(img);
+      const name = item.name?.trim() || `图片 ${loaded.length + 1}`;
+      loaded.push(await fromBlob(blob, name, item.id));
     } catch {
       /* 单张失败不影响整体 */
     }
