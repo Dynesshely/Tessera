@@ -42,6 +42,9 @@
   不要改成像素偏移（换布局/比例后会算错，出现露白边）。
   交互与渲染都通过 `imageTransform()` 取落点与可平移范围。
 - **拖动语义是"图片跟手"**：向右拖 → `panX` 增大（图片右移）；方向键同理。
+- **导出分辨率有两种模式**：`project.outputMode = 'fixed' | 'auto'`。
+  `auto` 由 `store.autoResolution` 用不动点迭代推导（基准 = 需求最苛刻的那张图 1:1），
+  不要在别处另写一套算法，也不要把它改成"取最小的分辨率"。
 - **状态变化会自动落盘**：`store.init()` 里注册了 `watch(project, …, { deep: true })`，
   新增状态字段放 `project` 里即可持久化，不要另外手写保存调用。
 - **`import.meta.env.DEV` 下的调试钩子** `window.__tessera` 供自动化验证使用，

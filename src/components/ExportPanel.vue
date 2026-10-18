@@ -3,12 +3,14 @@ import { computed, ref } from 'vue';
 import {
   MAX_WIDTH,
   MIN_WIDTH,
+  autoResolution,
   canvasSize,
   copyToClipboard,
   exportImage,
   filledCount,
   project,
   busy,
+  setOutputMode,
   template,
 } from '../core/store';
 
@@ -33,39 +35,77 @@ async function run(): Promise<void> {
 }
 
 const transparentWarn = computed(() => project.background === 'transparent' && quality.value !== 'png');
+const isAuto = computed(() => project.outputMode === 'auto');
+const autoRes = computed(() => autoResolution.value);
 </script>
 
 <template>
   <div class="space-y-6">
     <section class="space-y-3">
       <div class="flex items-baseline justify-between">
-        <p class="label">输出尺寸</p>
-        <span class="text-[11px] tabular-nums text-slate-400">
+        <p class="label">导出分辨率</p>
+        <span class="text-[11px] tabular-nums" :class="isAuto ? 'text-amber-200' : 'text-slate-400'">
           {{ canvasSize.w }} × {{ canvasSize.h }} · {{ megaPixels }} MP
         </span>
       </div>
-      <input
-        :value="project.outputWidth"
-        type="range"
-        :min="MIN_WIDTH"
-        :max="MAX_WIDTH"
-        step="10"
-        @input="project.outputWidth = Number(($event.target as HTMLInputElement).value)"
-      />
-      <div class="flex flex-wrap gap-1.5">
+
+      <div class="grid grid-cols-2 gap-1.5">
         <button
-          v-for="w in widthPresets"
-          :key="w"
-          class="chip"
-          :class="{ 'chip-on': project.outputWidth === w }"
-          @click="project.outputWidth = w"
+          class="rounded-xl border px-2 py-2 text-[12px] transition"
+          :class="isAuto ? 'border-amber-300/60 bg-amber-300/10 text-amber-100' : 'border-white/10 text-slate-300 hover:border-white/30'"
+          title="按最高分辨率的图片决定整张图的分辨率"
+          @click="setOutputMode('auto')"
         >
-          {{ w }}px
+          原图
+        </button>
+        <button
+          class="rounded-xl border px-2 py-2 text-[12px] transition"
+          :class="!isAuto ? 'border-amber-300/60 bg-amber-300/10 text-amber-100' : 'border-white/10 text-slate-300 hover:border-white/30'"
+          title="手动指定输出宽度"
+          @click="setOutputMode('fixed')"
+        >
+          指定宽度
         </button>
       </div>
-      <p class="text-[11px] text-slate-500">
-        宽度决定清晰度；高度按画布比例自动计算。打印 A4 建议 ≥ 2480px。
-      </p>
+
+      <template v-if="isAuto">
+        <div class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+          <template v-if="autoRes.base">
+            以分辨率最高的 <b class="text-slate-100">{{ autoRes.base.name }}</b>
+            （{{ autoRes.base.width }}×{{ autoRes.base.height }}）为基准，让它在自己的格子里正好 1:1 清晰；
+            其余图片按各自比例拉伸，覆盖到自己格子上。
+          </template>
+          <template v-else>放入图片后会自动按最高分辨率计算。</template>
+          <span v-if="autoRes.clamped" class="mt-1 block text-amber-300">
+            理想尺寸约 {{ autoRes.ideal }} px，受上限限制按 {{ autoRes.width }} px 输出。
+          </span>
+        </div>
+      </template>
+
+      <template v-else>
+        <input
+          :value="project.outputWidth"
+          type="range"
+          :min="MIN_WIDTH"
+          :max="MAX_WIDTH"
+          step="10"
+          @input="project.outputWidth = Number(($event.target as HTMLInputElement).value)"
+        />
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="w in widthPresets"
+            :key="w"
+            class="chip"
+            :class="{ 'chip-on': project.outputWidth === w }"
+            @click="project.outputWidth = w"
+          >
+            {{ w }}px
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-500">
+          宽度决定清晰度；高度按画布比例自动计算。打印 A4 建议 ≥ 2480px。
+        </p>
+      </template>
     </section>
 
     <section class="space-y-2">

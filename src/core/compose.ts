@@ -87,6 +87,12 @@ export function imageTransform(cell: CellState, rect: Rect, img: SourceImage, ex
   };
 }
 
+/** 该格图片在当前矩形下的绘制缩放（canvas px / image px）。用于推导"原图分辨率"。 */
+export function cellDrawScale(cell: CellState, rect: Rect, img: SourceImage): number {
+  if (!img.width) return 0;
+  return imageTransform(cell, rect, img).dw / img.width;
+}
+
 export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }

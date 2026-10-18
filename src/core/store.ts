@@ -5,6 +5,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import {
   canvasToBlob,
+  cellDrawScale,
   clamp,
   composeToCanvas,
   downloadBlob,
@@ -34,6 +35,7 @@ export interface ProjectState {
   customCols: number;
   customRows: number;
   ratio: { w: number; h: number };
+  outputMode: OutputMode;
   outputWidth: number;
   gap: number;
   insets: Insets;
@@ -54,7 +56,23 @@ const IMAGE_LIST_KEY = 'tessera:images';
 
 export const DEFAULT_WIDTH = 1600;
 export const MIN_WIDTH = 480;
+/** 「指定宽度」模式的上限 */
 export const MAX_WIDTH = 4000;
+/** 「原图」模式的上限（比手填更宽，但仍然挡住 OOM） */
+export const MAX_AUTO_WIDTH = 8000;
+export const MAX_AUTO_PIXELS = 40_000_000;
+
+export type OutputMode = 'fixed' | 'auto';
+
+export interface ResolutionInfo {
+  width: number;
+  height: number;
+  /** 按"最高分辨率图片 1:1"推导出的理想宽度（未钳制） */
+  ideal: number;
+  clamped: boolean;
+  /** 决定整张图分辨率的那张图 */
+  base: { name: string; width: number; height: number; scale: number } | null;
+}
 
 function emptyCell(): CellState {
   return { imageId: null, panX: 0, panY: 0, zoom: 1, fit: 'cover' };
@@ -66,6 +84,7 @@ export const project = reactive<ProjectState>({
   customCols: 2,
   customRows: 2,
   ratio: { w: 4, h: 3 },
+  outputMode: 'fixed',
   outputWidth: DEFAULT_WIDTH,
   gap: 14,
   insets: { top: 14, right: 14, bottom: 14, left: 14 },
@@ -117,7 +136,72 @@ export const template = computed<LayoutTemplate>(() => {
   return findTemplate(project.templateId) ?? uniformGrid(2, 2);
 });
 
+/**
+ * 「原图」模式：以**等效最高分辨率**的那张图定分辨率 —— 让需求最苛刻的那张图刚好 1:1，
+ * 分辨率不够的图片就按比例拉伸去覆盖自己的格子。
+ *
+ * 每张图的绘制缩放 s(W) 随画布宽度近似线性（矩形随 W 变大，只差 insets/gap 的常数项），
+ * 因此用不动点迭代 W ← W / s(W) 求解，几次即收敛。
+ */
+export const autoResolution = computed<ResolutionInfo>(() => {
+  const tpl = template.value;
+  const { w: rw, h: rh } = project.ratio;
+  const map = imageMap.value;
+  let W = clampInt(project.outputWidth, MIN_WIDTH, MAX_WIDTH);
+  let ideal = W;
+  let base: ResolutionInfo['base'] = null;
+
+  for (let iter = 0; iter < 14; iter++) {
+    const H = Math.max(64, Math.round((W * rh) / rw));
+    const rs = computeRects(tpl, W, H, project.insets, project.gap);
+    let bestW = 0;
+    let bestScale = 0;
+    let bestImg: SourceImage | null = null;
+    for (let i = 0; i < project.cells.length; i++) {
+      const cell = project.cells[i]!;
+      const rect = rs[i];
+      const img = cell.imageId ? map.get(cell.imageId) : undefined;
+      if (!rect || !img) continue;
+      const scale = cellDrawScale(cell, rect, img);
+      if (scale <= 1e-6) continue;
+      const need = W / scale; // 让这张图刚好 1:1 所需的画布宽度
+      if (need > bestW) {
+        bestW = need;
+        bestScale = scale;
+        bestImg = img;
+      }
+    }
+    if (!bestImg || bestW <= 0) {
+      ideal = W;
+      base = null;
+      break;
+    }
+    ideal = bestW;
+    base = { name: bestImg.name, width: bestImg.width, height: bestImg.height, scale: bestScale };
+    if (Math.abs(bestW - W) < 1) {
+      W = bestW;
+      break;
+    }
+    W = bestW;
+  }
+
+  const capByPixels = Math.sqrt(MAX_AUTO_PIXELS * (rw / rh));
+  const cap = Math.max(MIN_WIDTH, Math.min(MAX_AUTO_WIDTH, capByPixels));
+  const width = Math.round(Math.max(MIN_WIDTH, Math.min(cap, ideal)));
+  return {
+    width,
+    height: Math.max(64, Math.round((width * rh) / rw)),
+    ideal: Math.round(ideal),
+    clamped: ideal > cap + 1,
+    base,
+  };
+});
+
 export const canvasSize = computed(() => {
+  if (project.outputMode === 'auto') {
+    const a = autoResolution.value;
+    return { w: a.width, h: a.height };
+  }
   const w = clampInt(project.outputWidth, MIN_WIDTH, MAX_WIDTH);
   const h = Math.max(64, Math.round((w * project.ratio.h) / project.ratio.w));
   return { w, h };
@@ -409,6 +493,13 @@ export function setRatio(w: number, h: number): void {
 
 export function setOutputWidth(width: number): void {
   project.outputWidth = clampInt(width, MIN_WIDTH, MAX_WIDTH);
+  project.outputMode = 'fixed';
+  bump();
+  scheduleSave();
+}
+
+export function setOutputMode(mode: OutputMode): void {
+  project.outputMode = mode;
   bump();
   scheduleSave();
 }
@@ -502,6 +593,7 @@ export async function resetProject(): Promise<void> {
   project.customCols = 2;
   project.customRows = 2;
   project.ratio = { w: 4, h: 3 };
+  project.outputMode = 'fixed';
   project.outputWidth = DEFAULT_WIDTH;
   project.gap = 14;
   project.insets = { top: 14, right: 14, bottom: 14, left: 14 };
