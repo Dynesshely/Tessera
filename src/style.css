@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+/* 内嵌中文字体（Noto Sans SC 子集，OFL-1.1，见 public/fonts/OFL.txt）
+   容器/精简系统里常常一个中文字体都没有，UI 会整片变成豆腐块；
+   这里按 UI 实际用到的字形做了子集（683 glyph / 148KB），保证任何设备都一致。 */
+@font-face {
+  font-family: 'Tessera Sans';
+  src: url('/fonts/tessera-cjk.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'Tessera Sans', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --color-abyss-950: #05070f;
+  --color-abyss-900: #070b16;
+  --color-abyss-850: #0b1020;
+  --color-abyss-800: #111834;
+  --color-abyss-700: #1b2444;
+  --color-abyss-600: #2a3560;
+  --animate-rise: rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop: pop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-abyss-900);
+  color: #e2e8f5;
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-white/10 bg-abyss-850/80 backdrop-blur-xl;
+    box-shadow:
+      0 18px 45px -22px rgba(0, 0, 0, 0.9),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-xl border border-white/10
+      bg-white/5 px-3 py-2 text-[13px] font-medium text-slate-200 transition
+      hover:border-white/20 hover:bg-white/10 active:scale-[0.97]
+      disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .btn-primary {
+    @apply border-amber-300/40 bg-amber-400/90 text-abyss-950 hover:border-amber-200 hover:bg-amber-300;
+  }
+
+  .btn-icon {
+    @apply h-9 w-9 px-0;
+  }
+
+  .chip {
+    @apply rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium
+      text-slate-300 transition hover:border-white/25 hover:text-white;
+  }
+
+  .chip-on {
+    @apply border-amber-300/50 bg-amber-400/15 text-amber-200;
+  }
+
+  .label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-white/10 bg-abyss-900/80 px-3 py-2 text-sm text-slate-100
+      outline-none transition focus:border-amber-300/50;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .text-shimmer {
+    background: linear-gradient(90deg, #fcd34d, #fef3c7, #f59e0b, #fcd34d);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 3.5s linear infinite;
+  }
+}
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.75), rgba(56, 189, 248, 0.45));
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -6px;
+  height: 16px;
+  width: 16px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #f59e0b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.75), rgba(56, 189, 248, 0.45));
+}
+input[type='range']::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #f59e0b;
+}
+
+::selection {
+  background: rgba(251, 191, 36, 0.3);
+}
