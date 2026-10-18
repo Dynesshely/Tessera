@@ -1,419 +1,568 @@
 /**
- * 应用状态（单例）。把「设置（localStorage）」「存档（IndexedDB）」「拼图实例」串起来。
+ * 应用状态（单例）：图片池 + 网格布局 + 每格取景 + 样式 + 导出。
+ * 所有计算都在本地，唯一持久化是 IndexedDB（原图 + 工程状态）。
  */
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import {
+  canvasToBlob,
+  clamp,
+  composeToCanvas,
+  downloadBlob,
+  imageTransform,
+  timestampName,
+  type CellState,
+  type ExportFormat,
+  type StyleState,
+  type WatermarkState,
+} from './compose';
 import { idbDel, idbGet, idbSet } from './db';
-import { Puzzle, toWorkingCanvas, type PuzzleConfig, type PuzzleSnapshot } from './puzzle';
-import { SAMPLES, renderSample } from './samples';
-import { playFanfare, setSoundEnabled, unlockAudio } from './sfx';
+import { fromCanvas, fromBlob, fromFile, imageKey, makeThumb, type SourceImage } from './images';
+import {
+  computeRects,
+  findTemplate,
+  uniformGrid,
+  type Insets,
+  type LayoutTemplate,
+  type Rect,
+} from './layout';
+import { SAMPLES, renderSamplePhoto } from './samples';
 
-export interface Settings {
-  rows: number;
-  cols: number;
-  jitter: number;
-  tabSize: number;
-  /** 吸附强度系数（1 = 标准） */
-  snap: number;
-  boardSnap: boolean;
-  showGhost: boolean;
-  showGrid: boolean;
-  sound: boolean;
+export interface ProjectState {
+  v: 2;
+  templateId: string;
+  customCols: number;
+  customRows: number;
+  ratio: { w: number; h: number };
+  outputWidth: number;
+  gap: number;
+  insets: Insets;
+  radius: number;
+  background: string;
+  backgroundImageId: string | null;
+  watermark: WatermarkState;
+  cells: CellState[];
+  imageIds: string[];
+  filenamePrefix: string;
 }
 
-interface SessionBlob extends PuzzleSnapshot {
-  v: 1;
-  kind: 'sample' | 'file';
-  sampleId: string;
-  label: string;
-  elapsedMs: number;
-  moves: number;
-  savedAt: number;
+const PROJECT_KEY = 'tessera:project';
+const IMAGE_LIST_KEY = 'tessera:images';
+
+export const DEFAULT_WIDTH = 1600;
+export const MIN_WIDTH = 480;
+export const MAX_WIDTH = 4000;
+
+function emptyCell(): CellState {
+  return { imageId: null, panX: 0, panY: 0, zoom: 1, fit: 'cover' };
 }
 
-const SETTINGS_KEY = 'tessera:settings';
-const SESSION_KEY = 'tessera:session';
-const IMAGE_KEY = 'tessera:image';
-const LAST_SAMPLE_KEY = 'tessera:lastSample';
-const LAST_KIND_KEY = 'tessera:lastKind';
-
-export const DEFAULT_SETTINGS: Settings = {
-  rows: 3,
-  cols: 4,
-  jitter: 0.12,
-  tabSize: 0.26,
-  snap: 1,
-  boardSnap: true,
-  showGhost: true,
-  showGrid: false,
-  sound: true,
-};
-
-export const settings = reactive<Settings>({ ...DEFAULT_SETTINGS });
-
-export const ui = reactive({
-  status: 'idle' as 'idle' | 'loading' | 'playing' | 'solved',
-  moves: 0,
-  elapsedMs: 0,
-  progress: 0,
-  groups: 0,
-  pieces: 0,
-  label: '',
-  sampleId: SAMPLES[0]!.id,
-  kind: 'sample' as 'sample' | 'file',
-  peek: false,
-  busy: false,
-  toast: '',
-  restored: false,
+export const project = reactive<ProjectState>({
+  v: 2,
+  templateId: '2x2',
+  customCols: 2,
+  customRows: 2,
+  ratio: { w: 4, h: 3 },
+  outputWidth: DEFAULT_WIDTH,
+  gap: 14,
+  insets: { top: 14, right: 14, bottom: 14, left: 14 },
+  radius: 10,
+  background: '#0b1020',
+  backgroundImageId: null,
+  watermark: {
+    enabled: false,
+    text: 'Tessera',
+    size: 26,
+    opacity: 0.16,
+    angle: -28,
+    density: 'medium',
+    color: '#ffffff',
+  },
+  cells: [],
+  imageIds: [],
+  filenamePrefix: 'tessera',
 });
 
+export const images = shallowRef<SourceImage[]>([]);
+export const selectedCell = ref<number | null>(0);
+export const selectedSource = ref<string | null>(null);
 export const revision = ref(0);
+export const busy = reactive({ loading: false, exporting: false, hint: '' });
+export const toast = ref('');
 
-let puzzle: Puzzle | null = null;
-let started = false;
-let lastTick = 0;
-let saveTimer: number | null = null;
 let toastTimer: number | null = null;
-
-export function getPuzzle(): Puzzle | null {
-  return puzzle;
-}
 
 export function bump(): void {
   revision.value++;
-  syncStats();
 }
 
-function syncStats(): void {
-  if (!puzzle) return;
-  ui.groups = puzzle.groups.size;
-  ui.pieces = puzzle.pieces.length;
-  ui.progress = puzzle.progress;
-}
-
-export function showToast(message: string, ms = 2600): void {
-  ui.toast = message;
+export function notify(message: string, ms = 2600): void {
+  toast.value = message;
   if (toastTimer) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
-    ui.toast = '';
+    toast.value = '';
   }, ms);
 }
 
-export function formatDuration(ms: number): string {
-  const total = Math.floor(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
+/* --------------------------------- 派生量 -------------------------------- */
 
-/* ---------------------------------- 设置 ---------------------------------- */
-
-export function loadSettings(): void {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) Object.assign(settings, DEFAULT_SETTINGS, JSON.parse(raw) as Partial<Settings>);
-  } catch {
-    /* 忽略损坏的设置 */
+export const template = computed<LayoutTemplate>(() => {
+  if (project.templateId.startsWith('custom-')) {
+    return uniformGrid(clampInt(project.customCols, 1, 8), clampInt(project.customRows, 1, 8));
   }
-  setSoundEnabled(settings.sound);
+  return findTemplate(project.templateId) ?? uniformGrid(2, 2);
+});
+
+export const canvasSize = computed(() => {
+  const w = clampInt(project.outputWidth, MIN_WIDTH, MAX_WIDTH);
+  const h = Math.max(64, Math.round((w * project.ratio.h) / project.ratio.w));
+  return { w, h };
+});
+
+export const rects = computed<Rect[]>(() =>
+  computeRects(template.value, canvasSize.value.w, canvasSize.value.h, project.insets, project.gap),
+);
+
+export const imageMap = computed(() => new Map(images.value.map((i) => [i.id, i])));
+
+export const style = computed<StyleState>(() => ({
+  gap: project.gap,
+  insets: project.insets,
+  radius: project.radius,
+  background: project.background,
+  backgroundImageId: project.backgroundImageId,
+}));
+
+export const filledCount = computed(() => project.cells.filter((c) => c.imageId).length);
+
+function clampInt(v: number, min: number, max: number): number {
+  const n = Math.round(Number(v) || 0);
+  return Math.max(min, Math.min(max, n));
 }
 
-export function persistSettings(): void {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    /* ignore */
-  }
-  setSoundEnabled(settings.sound);
+/* -------------------------------- 格子同步 ------------------------------- */
+
+function syncCells(): void {
+  const n = template.value.cells.length;
+  while (project.cells.length < n) project.cells.push(emptyCell());
+  if (project.cells.length > n) project.cells.length = n;
+  if (selectedCell.value !== null && selectedCell.value >= n) selectedCell.value = n - 1;
+  if (selectedCell.value === null && n > 0) selectedCell.value = 0;
 }
 
-export function applySettings(patch: Partial<Settings>): void {
-  Object.assign(settings, patch);
-  persistSettings();
+export function setTemplate(id: string): void {
+  project.templateId = id;
+  syncCells();
+  reflowImages();
   bump();
+  scheduleSave();
 }
 
-/* --------------------------------- 计时 ---------------------------------- */
-
-function tick(): void {
-  if (!puzzle) return;
-  const now = performance.now();
-  if (started && ui.status === 'playing') {
-    ui.elapsedMs += now - lastTick;
-  }
-  lastTick = now;
-}
-
-let tickTimer: number | null = null;
-
-function startClock(): void {
-  if (tickTimer !== null) return;
-  lastTick = performance.now();
-  tickTimer = window.setInterval(() => {
-    tick();
-    if (ui.status === 'playing' || ui.status === 'solved') scheduleSave();
-  }, 250);
-}
-
-/* -------------------------------- 新游戏 --------------------------------- */
-
-interface NewGameOptions {
-  source: HTMLCanvasElement;
-  kind: 'sample' | 'file';
-  sampleId?: string;
-  label: string;
-  config: PuzzleConfig;
-  snapshot?: PuzzleSnapshot | null;
-  elapsedMs?: number;
-  moves?: number;
-}
-
-function commit(options: NewGameOptions): void {
-  const { source, config } = options;
-  const fresh = new Puzzle(source, config);
-
-  if (options.snapshot) {
-    puzzle = Puzzle.restore(source, options.snapshot);
-  } else {
-    // 打散用的种子与几何种子解耦：几何可复现，散落位置每次都新鲜
-    fresh.scatter((config.seed ^ 0x9e3779b9) >>> 0);
-    puzzle = fresh;
-  }
-
-  ui.kind = options.kind;
-  ui.sampleId = options.sampleId ?? SAMPLES[0]!.id;
-  ui.label = options.label;
-  ui.moves = options.moves ?? 0;
-  ui.elapsedMs = options.elapsedMs ?? 0;
-  ui.status = puzzle.solved ? 'solved' : 'playing';
-  started = (options.moves ?? 0) > 0;
-  startClock();
+export function setCustomGrid(cols: number, rows: number): void {
+  project.customCols = clampInt(cols, 1, 8);
+  project.customRows = clampInt(rows, 1, 8);
+  project.templateId = `custom-${project.customCols}x${project.customRows}`;
+  syncCells();
+  reflowImages();
   bump();
-  scheduleSave(true);
+  scheduleSave();
 }
 
-export function newGameFromSample(sampleId: string, seed = Math.floor(Math.random() * 2 ** 31)): void {
-  const source = renderSample(sampleId);
+/** 布局变化后，把已在用的图片按顺序重新铺满（避免大片空格） */
+function reflowImages(): void {
+  const used = new Set<string>();
+  for (const c of project.cells) {
+    if (c.imageId && imageMap.value.has(c.imageId)) used.add(c.imageId);
+    else c.imageId = null;
+  }
+  const pool = images.value.map((i) => i.id);
+  if (!pool.length) return;
+  let cursor = 0;
+  for (const c of project.cells) {
+    if (c.imageId) continue;
+    // 优先用还没上场的图，用完就从池子里循环取
+    while (cursor < pool.length && used.has(pool[cursor]!)) cursor++;
+    const next = cursor < pool.length ? pool[cursor]! : pool[(cursor + 1) % pool.length]!;
+    c.imageId = next;
+    used.add(next);
+    cursor++;
+  }
+}
+
+/* --------------------------------- 图片池 -------------------------------- */
+
+export async function addImage(image: SourceImage): Promise<void> {
+  images.value = [...images.value, image];
+  project.imageIds = images.value.map((i) => i.id);
+  await idbSet(imageKey(image.id), image.blob);
+  const target = project.cells.findIndex((c) => !c.imageId);
+  const idx = target >= 0 ? target : 0;
+  if (project.cells[idx]) {
+    project.cells[idx]!.imageId = image.id;
+    resetCellView(idx);
+  }
+  bump();
+  scheduleSave();
+}
+
+export async function addFiles(files: Iterable<File>): Promise<void> {
+  const list = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!list.length) return;
+  busy.loading = true;
+  let added = 0;
+  for (const file of list) {
+    try {
+      await addImage(await fromFile(file));
+      added++;
+    } catch {
+      notify(`「${file.name}」读不出来，已跳过`);
+    }
+  }
+  busy.loading = false;
+  if (added) notify(`已添加 ${added} 张图片`);
+}
+
+export async function addSample(sampleId: string): Promise<void> {
   const def = SAMPLES.find((s) => s.id === sampleId) ?? SAMPLES[0]!;
+  busy.loading = true;
   try {
-    localStorage.setItem(LAST_SAMPLE_KEY, sampleId);
-    localStorage.setItem(LAST_KIND_KEY, 'sample');
-  } catch {
-    /* ignore */
+    await addImage(await fromCanvas(renderSamplePhoto(def.id), def.name));
+  } finally {
+    busy.loading = false;
   }
-  void idbDel(IMAGE_KEY);
-  commit({
-    source,
-    kind: 'sample',
-    sampleId,
-    label: def.name,
-    config: {
-      rows: settings.rows,
-      cols: settings.cols,
-      jitter: settings.jitter,
-      seed,
-      tabSize: settings.tabSize,
-    },
+}
+
+export async function loadAllSamples(): Promise<void> {
+  busy.loading = true;
+  try {
+    for (const s of SAMPLES) await addImage(await fromCanvas(renderSamplePhoto(s.id), s.name));
+  } finally {
+    busy.loading = false;
+  }
+  notify('已载入示例图，直接拖动即可换位');
+}
+
+export function removeImage(id: string): void {
+  images.value = images.value.filter((i) => i.id !== id);
+  project.imageIds = images.value.map((i) => i.id);
+  for (const c of project.cells) {
+    if (c.imageId === id) c.imageId = null;
+  }
+  if (project.backgroundImageId === id) project.backgroundImageId = null;
+  if (selectedSource.value === id) selectedSource.value = null;
+  void idbDel(imageKey(id));
+  bump();
+  scheduleSave();
+}
+
+export function clearAllImages(): void {
+  for (const img of images.value) void idbDel(imageKey(img.id));
+  images.value = [];
+  project.imageIds = [];
+  project.backgroundImageId = null;
+  selectedSource.value = null;
+  for (const c of project.cells) c.imageId = null;
+  bump();
+  scheduleSave();
+  notify('已清空，重新添加图片即可');
+}
+
+/* -------------------------------- 格子操作 ------------------------------- */
+
+export function selectCell(index: number | null): void {
+  selectedCell.value = index;
+  bump();
+}
+
+export function assignToCell(index: number, imageId: string): void {
+  const cell = project.cells[index];
+  if (!cell) return;
+  cell.imageId = imageId;
+  resetCellView(index);
+  selectedCell.value = index;
+  bump();
+  scheduleSave();
+}
+
+/** 点选图片后点格子：若该图已在别的格子，则两格互换（更像"拼图工具"的直觉） */
+export function placeImage(imageId: string, index: number): void {
+  const existing = project.cells.findIndex((c) => c.imageId === imageId);
+  const cell = project.cells[index];
+  if (!cell) return;
+  if (existing >= 0 && existing !== index) {
+    const tmp = cell.imageId;
+    project.cells[existing]!.imageId = tmp;
+    cell.imageId = imageId;
+    resetCellView(existing);
+    resetCellView(index);
+  } else {
+    assignToCell(index, imageId);
+  }
+  bump();
+  scheduleSave();
+}
+
+/** 在该格循环切换图片池里的下一张 */
+export function cycleCellImage(index: number): void {
+  const cell = project.cells[index];
+  const pool = images.value;
+  if (!cell || !pool.length) return;
+  const at = pool.findIndex((i) => i.id === cell.imageId);
+  const next = pool[(at + 1) % pool.length]!;
+  placeImage(next.id, index);
+}
+
+/** 只清空格子，保留图片池 */
+export function clearCells(): void {
+  for (const c of project.cells) c.imageId = null;
+  bump();
+  scheduleSave();
+  notify('已清空格子');
+}
+
+export function clearCell(index: number): void {
+  const cell = project.cells[index];
+  if (!cell) return;
+  cell.imageId = null;
+  bump();
+  scheduleSave();
+}
+
+export function resetCellView(index: number): void {
+  const cell = project.cells[index];
+  if (!cell) return;
+  cell.panX = 0;
+  cell.panY = 0;
+  cell.zoom = 1;
+  bump();
+  scheduleSave();
+}
+
+export function setCellZoom(index: number, zoom: number): void {
+  const cell = project.cells[index];
+  if (!cell) return;
+  cell.zoom = clamp(zoom, 1, 4);
+  bump();
+  scheduleSave();
+}
+
+export function toggleCellFit(index: number): void {
+  const cell = project.cells[index];
+  if (!cell) return;
+  cell.fit = cell.fit === 'cover' ? 'contain' : 'cover';
+  cell.panX = 0;
+  cell.panY = 0;
+  bump();
+  scheduleSave();
+}
+
+/** 按像素平移某格的取景（正交方向键 / 拖拽共用） */
+export function panCell(index: number, dxPx: number, dyPx: number): void {
+  const cell = project.cells[index];
+  const rect = rects.value[index];
+  const img = cell?.imageId ? imageMap.value.get(cell.imageId) : undefined;
+  if (!cell || !rect || !img) return;
+  const tr = imageTransform(cell, rect, img);
+  if (tr.maxPanX > 0.5) cell.panX = clamp(cell.panX + dxPx / tr.maxPanX, -1, 1);
+  if (tr.maxPanY > 0.5) cell.panY = clamp(cell.panY + dyPx / tr.maxPanY, -1, 1);
+  bump();
+  scheduleSave();
+}
+
+export function randomize(): void {
+  const pool = images.value.map((i) => i.id);
+  if (!pool.length) {
+    notify('先添加几张图片');
+    return;
+  }
+  // Fisher–Yates
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  }
+  project.cells.forEach((cell, i) => {
+    cell.imageId = pool[i % pool.length]!;
+    cell.panX = Math.random() * 1.2 - 0.6;
+    cell.panY = Math.random() * 1.2 - 0.6;
+    cell.zoom = 1;
+  });
+  bump();
+  scheduleSave();
+  notify('已随机填充');
+}
+
+/* -------------------------------- 画布设置 ------------------------------- */
+
+export function setRatio(w: number, h: number): void {
+  project.ratio = { w: Math.max(1, w), h: Math.max(1, h) };
+  bump();
+  scheduleSave();
+}
+
+export function setOutputWidth(width: number): void {
+  project.outputWidth = clampInt(width, MIN_WIDTH, MAX_WIDTH);
+  bump();
+  scheduleSave();
+}
+
+/* --------------------------------- 导出 ---------------------------------- */
+
+export function buildExportCanvas(flatten = false): HTMLCanvasElement {
+  const { w, h } = canvasSize.value;
+  return composeToCanvas({
+    canvasW: w,
+    canvasH: h,
+    rects: rects.value,
+    cells: project.cells,
+    images: imageMap.value,
+    style: style.value,
+    watermark: project.watermark,
+    flatten,
   });
 }
 
-export async function newGameFromFile(file: File): Promise<void> {
-  ui.busy = true;
+function exportName(format: ExportFormat): string {
+  const ext = format === 'png' ? 'png' : 'jpg';
+  const prefix = (project.filenamePrefix || 'tessera').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 40) || 'tessera';
+  return `${prefix}-${template.value.id}-${timestampName('').replace(/^-/, '')}.${ext}`;
+}
+
+export async function exportImage(format: ExportFormat, quality: number): Promise<void> {
+  if (!filledCount.value) {
+    notify('至少放一张图片再导出');
+    return;
+  }
+  busy.exporting = true;
   try {
-    const bitmap = await createImageBitmap(file);
-    const source = toWorkingCanvas(bitmap, bitmap.width, bitmap.height);
-    bitmap.close?.();
-    await idbSet(IMAGE_KEY, file);
-    try {
-      localStorage.setItem(LAST_KIND_KEY, 'file');
-    } catch {
-      /* ignore */
-    }
-    commit({
-      source,
-      kind: 'file',
-      label: file.name.replace(/\.[^.]+$/, '').slice(0, 24) || '我的图片',
-      config: {
-        rows: settings.rows,
-        cols: settings.cols,
-        jitter: settings.jitter,
-        seed: Math.floor(Math.random() * 2 ** 31),
-        tabSize: settings.tabSize,
-      },
-    });
-    showToast(`已载入「${ui.label}」，共 ${ui.pieces} 块`);
-  } catch {
-    showToast('这张图片读不出来，换一张试试');
+    const cv = buildExportCanvas(format === 'jpeg');
+    const blob = await canvasToBlob(cv, format, quality);
+    downloadBlob(blob, exportName(format));
+    notify(`已导出 ${canvasSize.value.w}×${canvasSize.value.h} · ${(blob.size / 1024).toFixed(0)} KB`);
+  } catch (err) {
+    notify(err instanceof Error ? err.message : '导出失败');
   } finally {
-    ui.busy = false;
+    busy.exporting = false;
   }
 }
 
-/** 参数变了（行列/抖动/凸起）→ 用当前图片重开一局。 */
-export function rebuildCurrent(): void {
-  if (!puzzle) return;
-  const canvas = puzzle.source;
-  const base = {
-    source: canvas,
-    kind: ui.kind,
-    sampleId: ui.sampleId,
-    label: ui.label,
-    config: {
-      rows: settings.rows,
-      cols: settings.cols,
-      jitter: settings.jitter,
-      seed: Math.floor(Math.random() * 2 ** 31),
-      tabSize: settings.tabSize,
-    },
-  };
-  commit(base);
-  showToast(`${settings.cols} × ${settings.rows} 网格 · ${ui.pieces} 块`);
+export async function copyToClipboard(): Promise<void> {
+  if (!filledCount.value) {
+    notify('至少放一张图片再复制');
+    return;
+  }
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      throw new Error('当前浏览器/环境不支持写剪贴板（需要 HTTPS 或 localhost）');
+    }
+    const blob = await canvasToBlob(buildExportCanvas(), 'png', 1);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    notify('已复制到剪贴板');
+  } catch (err) {
+    notify(err instanceof Error ? err.message : '复制失败');
+  }
 }
 
-/** 同一张图、同一套几何，重新打散。 */
-export function reshuffle(): void {
-  if (!puzzle) return;
-  puzzle.scatter(Math.floor(Math.random() * 2 ** 31));
-  ui.moves = 0;
-  ui.elapsedMs = 0;
-  started = false;
-  ui.status = 'playing';
-  bump();
-  scheduleSave(true);
-  showToast('已重新打散');
-}
+/* -------------------------------- 存档/恢复 ------------------------------ */
 
-export function autoSolve(): void {
-  if (!puzzle) return;
-  puzzle.autoSolve();
-  ui.status = 'solved';
-  bump();
-  playFanfare();
-  scheduleSave(true);
-}
-
-/* --------------------------------- 存档 ---------------------------------- */
+let saveTimer: number | null = null;
 
 export function scheduleSave(immediate = false): void {
-  if (!puzzle) return;
   if (saveTimer) window.clearTimeout(saveTimer);
   if (immediate) {
     void saveNow();
     return;
   }
-  saveTimer = window.setTimeout(() => void saveNow(), 700);
+  saveTimer = window.setTimeout(() => void saveNow(), 600);
 }
 
 async function saveNow(): Promise<void> {
-  if (!puzzle) return;
-  const payload: SessionBlob = {
-    v: 1,
-    kind: ui.kind,
-    sampleId: ui.sampleId,
-    label: ui.label,
-    elapsedMs: ui.elapsedMs,
-    moves: ui.moves,
-    savedAt: Date.now(),
-    ...puzzle.serialize(),
+  const payload: ProjectState = {
+    ...project,
+    cells: project.cells.map((c) => ({ ...c })),
+    insets: { ...project.insets },
+    ratio: { ...project.ratio },
+    watermark: { ...project.watermark },
+    imageIds: images.value.map((i) => i.id),
   };
-  await idbSet(SESSION_KEY, payload);
+  await idbSet(PROJECT_KEY, payload);
+  await idbSet(IMAGE_LIST_KEY, images.value.map((i) => i.id));
 }
 
-export async function clearSession(): Promise<void> {
-  await idbDel(SESSION_KEY);
-  await idbDel(IMAGE_KEY);
-  showToast('本地存档已清空');
+export async function resetProject(): Promise<void> {
+  project.templateId = '2x2';
+  project.customCols = 2;
+  project.customRows = 2;
+  project.ratio = { w: 4, h: 3 };
+  project.outputWidth = DEFAULT_WIDTH;
+  project.gap = 14;
+  project.insets = { top: 14, right: 14, bottom: 14, left: 14 };
+  project.radius = 10;
+  project.background = '#0b1020';
+  project.backgroundImageId = null;
+  project.watermark = { enabled: false, text: 'Tessera', size: 26, opacity: 0.16, angle: -28, density: 'medium', color: '#ffffff' };
+  project.cells = [];
+  project.filenamePrefix = 'tessera';
+  await clearAllImages();
+  syncCells();
+  reflowImages();
+  bump();
+  scheduleSave(true);
+  notify('已重置');
 }
 
-/** 启动：先恢复存档，没有就开一局示例图。 */
 export async function init(): Promise<void> {
-  loadSettings();
-  // 已解锁过音频的浏览器：等首次交互再真正创建 AudioContext
-  window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
+  // 任何状态变化都自动落盘（600ms 防抖）；saveNow 只写快照，不会回写 project，无循环
+  watch(project, () => scheduleSave(), { deep: true });
   window.addEventListener('pagehide', () => void saveNow());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void saveNow();
   });
 
-  const session = await idbGet<SessionBlob>(SESSION_KEY);
-  if (session?.v === 1) {
-    const ok = await restore(session);
-    if (ok) {
-      ui.restored = true;
-      showToast('已恢复上次进度 · 继续拼');
+  const saved = await idbGet<ProjectState>(PROJECT_KEY);
+  if (saved?.v === 2) {
+    await restore(saved);
+    if (images.value.length) {
+      notify('已恢复上次的作品');
       return;
     }
   }
-  const last = localStorage.getItem(LAST_SAMPLE_KEY) ?? SAMPLES[0]!.id;
-  newGameFromSample(SAMPLES.some((s) => s.id === last) ? last : SAMPLES[0]!.id);
+  // 首次进入：给一套示例图 + 默认 2×2，马上能看出效果
+  project.templateId = '2x2';
+  syncCells();
+  await loadAllSamples();
+  scheduleSave(true);
 }
 
-async function restore(session: SessionBlob): Promise<boolean> {
-  try {
-    let source: HTMLCanvasElement | null = null;
-    if (session.kind === 'file') {
-      const blob = await idbGet<Blob>(IMAGE_KEY);
-      if (blob) {
-        const bitmap = await createImageBitmap(blob);
-        source = toWorkingCanvas(bitmap, bitmap.width, bitmap.height);
-        bitmap.close?.();
-      }
-    } else {
-      source = renderSample(session.sampleId);
+async function restore(saved: ProjectState): Promise<void> {
+  Object.assign(project, {
+    ...saved,
+    cells: saved.cells.map((c) => ({ ...emptyCell(), ...c })),
+    insets: { ...saved.insets },
+    ratio: { ...saved.ratio },
+    watermark: { ...saved.watermark },
+  });
+
+  const loaded: SourceImage[] = [];
+  for (const id of saved.imageIds ?? []) {
+    const blob = await idbGet<Blob>(imageKey(id));
+    if (!blob) continue;
+    try {
+      const img = await fromBlob(blob, `图片 ${loaded.length + 1}`, id);
+      loaded.push(img);
+    } catch {
+      /* 单张失败不影响整体 */
     }
-    if (!source) return false;
-    commit({
-      source,
-      kind: session.kind,
-      sampleId: session.sampleId,
-      label: session.label,
-      config: session.config,
-      snapshot: {
-        config: session.config,
-        order: session.order,
-        groups: session.groups,
-      },
-      elapsedMs: session.elapsedMs,
-      moves: session.moves,
-    });
-    return true;
-  } catch {
-    return false;
   }
-}
-
-/* -------------------------------- 结果检查 -------------------------------- */
-
-export function onPieceSettled(): void {
-  if (!puzzle) return;
+  images.value = loaded;
+  project.imageIds = loaded.map((i) => i.id);
+  syncCells();
   bump();
-  if (puzzle.solved && ui.status !== 'solved') {
-    ui.status = 'solved';
-    playFanfare();
-    showToast('拼好了！', 4000);
-  }
-  scheduleSave();
 }
 
-export function markFirstMove(): void {
-  if (!started) {
-    started = true;
-  }
+/** 供 UI 显示"该格取景是否被调整过" */
+export function cellAdjusted(index: number): boolean {
+  const c = project.cells[index];
+  if (!c) return false;
+  return Math.abs(c.panX) > 0.005 || Math.abs(c.panY) > 0.005 || c.zoom > 1.005 || c.fit !== 'cover';
 }
 
-export function countMove(): void {
-  ui.moves++;
-}
-
-/** 吸附阈值（世界坐标）：与块大小挂钩，缩放时会由调用方按相机换算。 */
-export function snapDistance(): number {
-  if (!puzzle) return 40;
-  const avg = Math.min(puzzle.width / puzzle.config.cols, puzzle.height / puzzle.config.rows);
-  return Math.max(10, avg * 0.34 * settings.snap);
-}
-
-export function isPeeking(value: boolean): void {
-  if (ui.peek !== value) {
-    ui.peek = value;
-    revision.value++;
-  }
-}
+export { makeThumb };

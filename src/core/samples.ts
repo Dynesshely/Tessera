@@ -343,9 +343,87 @@ export const SAMPLES: SampleDef[] = [
       vignette(ctx, w, h, 0.45);
     },
   },
+  {
+    id: 'sunset',
+    name: '落日',
+    tag: '山湖',
+    draw(ctx, w, h, rng) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+      sky.addColorStop(0, '#1b1436');
+      sky.addColorStop(0.45, '#7c3f6d');
+      sky.addColorStop(0.75, '#e06d4f');
+      sky.addColorStop(1, '#f7b267');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // 太阳
+      const sunY = h * 0.62;
+      const glow = ctx.createRadialGradient(w * 0.68, sunY, 0, w * 0.68, sunY, h * 0.5);
+      glow.addColorStop(0, 'rgba(255,241,196,0.95)');
+      glow.addColorStop(0.18, 'rgba(255,206,120,0.6)');
+      glow.addColorStop(1, 'rgba(255,150,80,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff3d0';
+      ctx.beginPath();
+      ctx.arc(w * 0.68, sunY, Math.min(w, h) * 0.075, 0, Math.PI * 2);
+      ctx.fill();
+
+      const ridge = (baseY: number, amp: number, color: string, seed: number) => {
+        const r2 = mulberry32(seed);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, baseY);
+        for (let x = 0; x <= w; x += 18) {
+          const t = x / w;
+          const y =
+            baseY -
+            Math.sin(t * 5.2 + r2() * 0.2) * amp -
+            Math.sin(t * 13.7 + 1.3) * amp * 0.35;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      };
+      ridge(h * 0.7, h * 0.09, 'rgba(60,32,64,0.85)', 11);
+      ridge(h * 0.78, h * 0.07, 'rgba(34,20,44,0.95)', 29);
+
+      // 湖面倒影
+      const lake = ctx.createLinearGradient(0, h * 0.82, 0, h);
+      lake.addColorStop(0, 'rgba(28,18,40,0.92)');
+      lake.addColorStop(1, 'rgba(12,10,26,1)');
+      ctx.fillStyle = lake;
+      ctx.fillRect(0, h * 0.82, w, h * 0.18);
+      for (let i = 0; i < 90; i++) {
+        const y = h * (0.83 + rng() * 0.16);
+        const x = rng() * w;
+        const len = randRange(rng, 12, 90);
+        ctx.fillStyle = `rgba(255,208,150,${randRange(rng, 0.04, 0.2)})`;
+        ctx.fillRect(x - len / 2, y, len, 1.6);
+      }
+      // 飞鸟
+      ctx.strokeStyle = 'rgba(24,16,32,0.8)';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 7; i++) {
+        const x = rng() * w * 0.7 + w * 0.08;
+        const y = h * (0.18 + rng() * 0.22);
+        const s = randRange(rng, 6, 14);
+        ctx.beginPath();
+        ctx.moveTo(x - s, y);
+        ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.6, x, y - s * 0.1);
+        ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.6, x + s, y);
+        ctx.stroke();
+      }
+      grain(ctx, w, h, rng, 0.05);
+      vignette(ctx, w, h, 0.42);
+    },
+  },
 ];
 
-export function renderSample(id: string, w = 1600, h = 1000): HTMLCanvasElement {
+/** 默认 3:2 横构图，贴近常见照片比例 */
+export function renderSamplePhoto(id: string, w = 1600, h = 1067): HTMLCanvasElement {
   const def = SAMPLES.find((s) => s.id === id) ?? SAMPLES[0]!;
   const cv = document.createElement('canvas');
   cv.width = w;
@@ -357,12 +435,12 @@ export function renderSample(id: string, w = 1600, h = 1000): HTMLCanvasElement 
 
 const thumbCache = new Map<string, string>();
 
-/** 小尺寸预览图（data URL），用于选择面板。 */
-export function sampleThumbnail(id: string, w = 200, h = 124): string {
+/** 小尺寸预览图（data URL），用于示例图选择。 */
+export function sampleThumbnail(id: string, w = 176, h = 117): string {
   const key = `${id}:${w}x${h}`;
   const hit = thumbCache.get(key);
   if (hit) return hit;
-  const cv = renderSample(id, w, h);
+  const cv = renderSamplePhoto(id, w, h);
   const url = cv.toDataURL('image/webp', 0.8);
   thumbCache.set(key, url);
   return url;

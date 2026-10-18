@@ -25,9 +25,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/tessera-192.png', 'icons/tessera-512.png'],
       manifest: {
-        name: 'Tessera · 拼图工坊',
+        name: 'Tessera · 多图拼接',
         short_name: 'Tessera',
-        description: '浏览器里的拼图工坊：自定义网格布局、经典凹凸拼块、离线可用',
+        description: '多图拼接工具：预置/自定义网格把多张图片拼成一张，本地处理、断网可用',
         lang: 'zh-CN',
         start_url: './',
         scope: './',
