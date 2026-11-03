@@ -34,12 +34,31 @@ pnpm typecheck  # 只做类型检查
 ```
 
 端口**写死在 `vite.config.ts`**（`strictPort: true`）：`dev = 52750`、`preview = 52751`。
-本项目已登记进 DevHub（`id: tessera`），启停走：
+
+### 服务托管（2026-11-03 起的新规则）
+
+DevHub 现在**只做端口登记，不管进程**；长驻开发服务器一律由 **systemd 用户服务**维护。
+`devctl` 的 `start/stop/restart/status` 已全部移除。
 
 ```bash
-~/.devhub/devctl start tessera dev --wait-ready
-~/.devhub/devctl start tessera preview --wait-ready
+# 端口登记（已登记：52750 dev / 52751 preview）
+~/.devhub/devctl check 52750
+
+# unit 由 devctl 生成，不要手抄
+~/.devhub/devctl unit render 52750 > ~/.config/systemd/user/devhub-tessera-dev.service
+systemctl --user daemon-reload
+systemctl --user enable --now devhub-tessera-dev.service
+
+# 查看 / 日志
+systemctl --user status devhub-tessera-dev.service
+journalctl --user -u devhub-tessera-dev.service -f
+
+# 停止 / 重启：只有用户在当前会话明确要求时才做
+systemctl --user restart devhub-tessera-dev.service
 ```
+
+当前只有 `devhub-tessera-dev.service`（52750）以 systemd 托管；
+`preview`（52751）的端口已登记但**未建 unit**，需要时按上面同样流程生成 `devhub-tessera-preview.service`。
 
 ---
 

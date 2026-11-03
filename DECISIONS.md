@@ -47,7 +47,10 @@
 - **dev = 52750，preview = 52751**，写死在 `vite.config.ts`，`host: '0.0.0.0'`，`strictPort: true`。
 - 选 52xxx 段是因为本机既有登记（Panorama 52730/52731、Portara 52740+），
   避开 DSH 保留的 13080/13081 与 Caddy 的 18080。
-- 已登记进 DevHub（`id: tessera`：两个 server 命令 + build/typecheck 两个 oneshot）。
+- 已登记进 DevHub（`ports.json`：52750 dev / 52751 preview）。
+- **2026-11-03 DevHub 改版**：`devctl` 只做端口登记，不再管理进程；服务改由 systemd 用户服务维护。
+  dev 服务 = `devhub-tessera-dev.service`（unit 由 `devctl unit render` 生成，`enable` 为开机自启）。
+  preview 端口已登记但未建 unit。
 
 ## D5 · 离线可用
 
