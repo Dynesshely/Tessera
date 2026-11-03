@@ -52,6 +52,14 @@
   dev 服务 = `devhub-tessera-dev.service`（unit 由 `devctl unit render` 生成，`enable` 为开机自启）。
   preview 端口已登记但未建 unit。
 
+### 服务形态决定（2026-11-03）
+
+- 用户明确：**只开 dev，不要 preview**。
+- 因此只托管 `devhub-tessera-dev.service`（52750）；`preview`（52751）端口保留登记作预留，
+  **不建 unit、不启服务**。
+- 影响：PWA 安装与断网能力在 dev 下不生效（SW 仅在 production 构建注册）。
+  需要验收这两项时，临时起 preview 用完即停；不做常驻。
+
 ## D5 · 离线可用
 
 - PWA + Workbox 预缓存；**运行期零网络依赖**（无 CDN、无外部字体、示例图程序化生成）。

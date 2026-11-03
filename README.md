@@ -57,8 +57,14 @@ journalctl --user -u devhub-tessera-dev.service -f
 systemctl --user restart devhub-tessera-dev.service
 ```
 
-当前只有 `devhub-tessera-dev.service`（52750）以 systemd 托管；
-`preview`（52751）的端口已登记但**未建 unit**，需要时按上面同样流程生成 `devhub-tessera-preview.service`。
+当前**只托管 `devhub-tessera-dev.service`（52750）**。
+
+- `preview`（52751）的端口仍在 `ports.json` 中**预留**，但按当前决定**不建 unit、不启服务**。
+  预留是为了防止别的项目把这个端口占掉。
+- 因此日常访问一律用 `dev` 链接。注意：`dev` 下**没有** Service Worker，
+  PWA 安装与断网能力不生效（`main.ts` 里 SW 注册被 `import.meta.env.PROD` 包着）。
+- 确实需要验收 PWA / 离线时，临时按上面的流程生成并启动
+  `devhub-tessera-preview.service`（需先 `pnpm build`），用完按用户指令停掉即可。
 
 ---
 
