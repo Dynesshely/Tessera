@@ -26,6 +26,12 @@
 
 ## D2 · 落盘与版本控制
 
+- **2026-12-04 起公开发布**：代码托管到 `github.com/Dynesshely/Tessera`（Public）。
+  此前"私有部署"的定位仅指**不发布 npm 包**（`package.json` 保持 `private: true`），
+  与源码公开不冲突。
+- 公开前已用 `git filter-branch` 清除历史中的个人绝对路径（`/home/<user>/...` → `~/...`），
+  仓库历史、提交信息、issue/PR 正文均按工作区 `.meta` 隐私约定自查过。
+
 - 路径：`~/dsh-workspaces/tools/Tessera`，独立 git 仓库，默认分支 `main`。
 - `tools` 工作区本身不是 git 仓库且已堆放十余个不相关项目，因此**不共用仓库**。
 
