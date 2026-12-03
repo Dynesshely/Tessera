@@ -102,19 +102,15 @@ services.
 # Star History
 
 <p align="center">
-  <a href="https://star-history.com/#Dynesshely/Tessera&Date&theme=dark>
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Dynesshely/Tessera&type=Date&theme=dark />
+  <a href="https://star-history.com/#Dynesshely/Tessera&Date">
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Dynesshely/Tessera&type=Date&theme=dark" width="800" />
   </a>
 </p>
 
 # License
 
-Tessera is released under the **GNU Affero General Public License v3.0**.
+Tessera is free software, distributed under the **GNU Affero General Public License v3.0**.
+You are free to use, study, modify, and redistribute it; if you run a modified version as a
+network service, the AGPL asks you to make its source available to the people who use it.
 
-You are free to use, study, modify, and distribute this software. If you run a modified version
-as a network service, the AGPL requires you to make the corresponding source code available to
-its users.
-
-Copyright (C) 2026 Dynesshely.
-
-See [`LICENSE`](LICENSE) for the full text.
+See [`LICENSE`](LICENSE) for the full license text.
