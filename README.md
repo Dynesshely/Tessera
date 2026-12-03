@@ -115,4 +115,6 @@ You are free to use, study, modify, and distribute this software. If you run a m
 as a network service, the AGPL requires you to make the corresponding source code available to
 its users.
 
+Copyright (C) 2026 Dynesshely.
+
 See [`LICENSE`](LICENSE) for the full text.
