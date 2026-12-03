@@ -142,6 +142,21 @@
 | 换成 4000×3000 大图 | 基准切换为大图，理想 **8042 px** → 受 4000 万像素上限钳到 **7303 × 5477**，`clamped: true` |
 | 实际导出画布 | 7303 × 5477（真实分配成功） |
 
+## D10 · 开源发布形态
+
+- **许可证**：GNU **AGPL-3.0**（用户选定）。`LICENSE` 保持**纯标准文本**，
+  版权声明与说明放在 README 的 License 章节。
+  踩坑记录：在 `LICENSE` 顶部加版权头会导致 GitHub licensee 识别成 "Other"，
+  去掉后正确识别为 `AGPL-3.0`。
+- **README**：**全英文**，按 Intro → How to Use → How to Contribute → Structure →
+  Tech Stack → Star History（dark 主题）→ License 组织；
+  面向读者只讲方向与能力，不展开实现细节；实现级内容保留在 `DECISIONS.md` / `AGENTS.md`。
+- **Banner**：`docs/banner.svg`，自绘纯 SVG 动画（Logo 逐块拼合、标题渐变流光、
+  卡片浮动、底部扫光），无外部资源依赖；含 `prefers-reduced-motion` 降级。
+  动画时间轴有约 1 秒的入场，因此首帧会看到"正在拼合"的过程，属预期效果。
+- **Badges**：许可证 / Vue / TypeScript / Vite / Tailwind / PWA / Stars 共 7 个，
+  数据源为 shields.io（仅 README 展示用，与应用"运行期零外部请求"的约束无关）。
+
 ---
 
 ## 未定 / 待用户拍板
