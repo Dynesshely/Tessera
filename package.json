@@ -3,7 +3,27 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Tessera — 浏览器里的拼图工坊：自定义网格布局、经典凹凸拼块、离线可用",
+  "description": "Tessera — 多图拼接工具：预置或自定义网格把多张图片拼成一张，本地处理、断网可用",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Dynesshely/Tessera.git"
+  },
+  "homepage": "https://github.com/Dynesshely/Tessera#readme",
+  "bugs": {
+    "url": "https://github.com/Dynesshely/Tessera/issues"
+  },
+  "keywords": [
+    "collage",
+    "photo-grid",
+    "image",
+    "vue",
+    "pwa",
+    "canvas",
+    "offline"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
