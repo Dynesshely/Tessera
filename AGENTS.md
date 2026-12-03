@@ -18,18 +18,12 @@
 ## 硬约束
 
 1. **端口不许漂移**：`vite.config.ts` 里 `dev = 52750` / `preview = 52751`，
-   `host: '0.0.0.0'`、`strictPort: true`。改端口要同时改 DevHub 登记。
-2. **DevHub 只管端口登记，进程交给 systemd**（2026-11-03 新规）：
-   `devctl` 已没有 `start/stop/restart`。本项目 dev 服务 =
-   `devhub-tessera-dev.service`（端口 52750，unit 由 `devctl unit render` 生成，不要手抄）。
+   `host: '0.0.0.0'`、`strictPort: true`。改端口要同步更新服务单元与端口登记。
+2. **服务交给 systemd 用户单元**：本项目 dev 服务 =
+   `devhub-tessera-dev.service`（端口 52750）。
    - 启停：`systemctl --user {start|stop|restart} devhub-tessera-dev.service`
    - 日志：`journalctl --user -u devhub-tessera-dev.service -f`
    - 改 unit 后必须 `systemctl --user daemon-reload`
-   - 端口改动/新增服务：先 `devctl check <port>`，再 `devctl register`，再 `unit render`；
-     并保持 `ports.json` 与 unit 一致（R13）
-   - **启动后不得擅自停止/重启**：只有用户在当前会话明确要求时才动（R3）；
-     会话结束、任务完成都不是关闭理由（R10）
-   - 禁止 `pkill` / `killall` / 裸 `pnpm dev &` / `nohup` / `run_in_background` 起长驻服务（R2/R5）
 3. **运行期不许有任何外部请求**：不加 CDN、不加远程字体、不加第三方接口。
    离线可用是硬需求（Service Worker 预缓存 + 零外部依赖共同保证）。
    新增静态资源请放进 `public/` 或 `src/assets/`，并确认 workbox glob 会带上它。
@@ -63,9 +57,8 @@
 ```bash
 pnpm typecheck          # 必须 0 错误
 pnpm build              # 必须成功，并确认 precache 包含新资源
-# 服务状态确认（不要为了"验证"而重启：R3/R10）
+# 服务状态确认（不要为了验证而重启）
 systemctl --user status devhub-tessera-dev.service --no-pager
-~/.devhub/devctl check 52750
 ```
 
 需要重启开发服务器时，必须是用户明确要求，然后：
