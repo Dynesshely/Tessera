@@ -157,6 +157,16 @@
 - **Badges**：许可证 / Vue / TypeScript / Vite / Tailwind / PWA / Stars 共 7 个，
   数据源为 shields.io（仅 README 展示用，与应用"运行期零外部请求"的约束无关）。
 
+## D11 · 版本与部署
+
+- **当前版本定为 v1.0.0**（`package.json` 同步 1.0.0），作为首个公开版本。
+- **发布方式**：推送 `v*.*.*` 形式的版本 tag 时，GitHub Actions 自动构建并部署到
+  **GitHub Pages**（`.github/workflows/deploy-pages.yml`）。
+- 构建时使用 `--base=/<repo>/`，以适配 Pages 的项目子路径；本地开发仍是根路径。
+- 发布链路：`pnpm typecheck` → `vite build` → `upload-pages-artifact` → `deploy-pages`。
+- 部署地址：`https://<owner>.github.io/<repo>/`（以 Actions 输出的 page_url 为准）。
+- 不引入额外的发布流水线；版本号仍由人工在 `package.json` 中维护，tag 与版本号一致。
+
 ---
 
 ## 未定 / 待用户拍板

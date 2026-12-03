@@ -1,7 +1,7 @@
 {
   "name": "tessera",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Tessera — 多图拼接工具：预置或自定义网格把多张图片拼成一张，本地处理、断网可用",
   "author": "Dynesshely",

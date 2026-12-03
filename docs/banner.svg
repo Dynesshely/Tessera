@@ -179,7 +179,7 @@
   </g>
 
   <!-- floating mosaic cards -->
-  <g opacity="0.92">
+  <g opacity="0.92" transform="translate(0,-18)">
     <g class="card c1">
       <rect x="1000" y="92" width="104" height="104" rx="22" fill="url(#cardAmber)" stroke="#ffffff" stroke-opacity="0.18"/>
     </g>
