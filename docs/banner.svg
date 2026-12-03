@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-label="Tessera — multi-image collage in your browser">
+  <title>Tessera — multi-image collage in your browser</title>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05070f"/>
+      <stop offset="0.55" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#101426"/>
+    </linearGradient>
+
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="0.55" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+
+    <linearGradient id="titleGrad" gradientUnits="userSpaceOnUse" x1="260" y1="0" x2="820" y2="0">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="0.36" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#fde68a"/>
+      <stop offset="0.64" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+      <animate attributeName="x1" values="200;780;200" dur="9s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="600;1180;600" dur="9s" repeatCount="indefinite"/>
+    </linearGradient>
+
+    <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f59e0b" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#f59e0b" stop-opacity="0.55"/>
+      <stop offset="0.65" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="glowAmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="0.55" stop-color="#f59e0b" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#6366f1" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="cardAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fcd34d"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="cardCyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="cardViolet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="cardRose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fda4af"/>
+      <stop offset="1" stop-color="#e11d48"/>
+    </linearGradient>
+
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#334155" stroke-opacity="0.35" stroke-width="1"/>
+    </pattern>
+
+    <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+
+    <style>
+      .tile, .tab { transform-box: fill-box; transform-origin: center; opacity: 0; }
+      .t1 { animation: pop 0.75s cubic-bezier(.22,1.3,.36,1) 0.15s forwards; }
+      .t2 { animation: pop 0.75s cubic-bezier(.22,1.3,.36,1) 0.3s forwards; }
+      .t3 { animation: pop 0.75s cubic-bezier(.22,1.3,.36,1) 0.45s forwards; }
+      .t4 { animation: pop 0.75s cubic-bezier(.22,1.3,.36,1) 0.6s forwards; }
+      .tab1 { animation: pop 0.6s cubic-bezier(.22,1.3,.36,1) 0.85s forwards; }
+      .tab2 { animation: pop 0.6s cubic-bezier(.22,1.3,.36,1) 0.95s forwards; }
+
+      .fade-up { opacity: 0; animation: fadeUp 0.9s cubic-bezier(.22,1,.36,1) forwards; }
+      .d1 { animation-delay: 0.35s; }
+      .d2 { animation-delay: 0.55s; }
+      .d3 { animation-delay: 0.75s; }
+      .d4 { animation-delay: 0.95s; }
+
+      .card { animation: floaty 8s ease-in-out infinite; }
+      .c1 { animation-delay: 0s; }
+      .c2 { animation-delay: -2s; }
+      .c3 { animation-delay: -4s; }
+      .c4 { animation-delay: -6s; }
+
+      .glow-a { animation: drift 12s ease-in-out infinite; }
+      .glow-b { animation: drift 15s ease-in-out infinite reverse; }
+
+      .sweep { animation: sweep 6s linear infinite; }
+
+      @keyframes pop {
+        0%   { opacity: 0; transform: scale(0.55); }
+        65%  { opacity: 1; transform: scale(1.06); }
+        100% { opacity: 1; transform: scale(1); }
+      }
+      @keyframes fadeUp {
+        0%   { opacity: 0; transform: translateY(16px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes floaty {
+        0%, 100% { transform: translateY(0); }
+        50%      { transform: translateY(-12px); }
+      }
+      @keyframes drift {
+        0%, 100% { opacity: 0.55; }
+        50%      { opacity: 1; }
+      }
+      @keyframes sweep {
+        0%   { transform: translateX(-260px); }
+        100% { transform: translateX(1180px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tile, .tab, .fade-up, .card, .glow-a, .glow-b, .sweep {
+          animation: none !important;
+          opacity: 1 !important;
+        }
+      }
+    </style>
+  </defs>
+
+  <!-- background -->
+  <rect width="1280" height="340" fill="url(#bg)"/>
+  <rect width="1280" height="340" fill="url(#grid)" opacity="0.5"/>
+
+  <!-- ambient glows -->
+  <g class="glow-a">
+    <ellipse cx="300" cy="120" rx="320" ry="190" fill="url(#glowAmber)"/>
+  </g>
+  <g class="glow-b">
+    <ellipse cx="1080" cy="230" rx="300" ry="200" fill="url(#glowCyan)"/>
+    <ellipse cx="880" cy="60" rx="220" ry="140" fill="url(#glowViolet)"/>
+  </g>
+
+  <!-- logo mark -->
+  <g filter="url(#softShadow)">
+    <svg x="92" y="82" width="180" height="180" viewBox="0 0 512 512">
+      <rect class="tile t1" x="96" y="96" width="144" height="144" rx="34" fill="url(#tile)"/>
+      <rect class="tile t2" x="272" y="96" width="144" height="144" rx="34" fill="url(#tile)" opacity="0.8"/>
+      <rect class="tile t3" x="96" y="272" width="144" height="144" rx="34" fill="url(#tile)" opacity="0.8"/>
+      <rect class="tile t4" x="272" y="272" width="144" height="144" rx="34" fill="url(#tile)"/>
+      <rect class="tab tab1" x="232" y="136" width="48" height="64" rx="19" fill="url(#tile)"/>
+      <rect class="tab tab2" x="312" y="232" width="64" height="48" rx="19" fill="url(#tile)"/>
+    </svg>
+  </g>
+
+  <!-- wordmark -->
+  <text class="fade-up d1" x="312" y="172" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif"
+        font-size="92" font-weight="800" letter-spacing="14" fill="url(#titleGrad)">TESSERA</text>
+
+  <!-- tagline -->
+  <text class="fade-up d2" x="316" y="216" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif"
+        font-size="24" font-weight="400" letter-spacing="0.4" fill="#94a3b8">Multi-image collage, right in your browser.</text>
+
+  <!-- feature pills -->
+  <g class="fade-up d3" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="500">
+    <g>
+      <rect x="316" y="244" width="122" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="377" y="267" text-anchor="middle" fill="#cbd5e1">17 layouts</text>
+    </g>
+    <g>
+      <rect x="450" y="244" width="146" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="523" y="267" text-anchor="middle" fill="#cbd5e1">Custom grid</text>
+    </g>
+    <g>
+      <rect x="608" y="244" width="158" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="687" y="267" text-anchor="middle" fill="#cbd5e1">Offline-ready</text>
+    </g>
+  </g>
+
+  <!-- floating mosaic cards -->
+  <g opacity="0.92">
+    <g class="card c1">
+      <rect x="1000" y="92" width="104" height="104" rx="22" fill="url(#cardAmber)" stroke="#ffffff" stroke-opacity="0.18"/>
+    </g>
+    <g class="card c2">
+      <rect x="1122" y="74" width="118" height="118" rx="26" fill="url(#cardCyan)" stroke="#ffffff" stroke-opacity="0.18"/>
+    </g>
+    <g class="card c3">
+      <rect x="1014" y="216" width="98" height="98" rx="20" fill="url(#cardViolet)" stroke="#ffffff" stroke-opacity="0.18"/>
+    </g>
+    <g class="card c4">
+      <rect x="1132" y="208" width="104" height="104" rx="24" fill="url(#cardRose)" stroke="#ffffff" stroke-opacity="0.18"/>
+    </g>
+  </g>
+
+  <!-- bottom accent line -->
+  <rect x="92" y="312" width="1096" height="2" rx="1" fill="url(#lineGrad)"/>
+  <rect class="sweep" x="92" y="311" width="140" height="4" rx="2" fill="#fde68a" opacity="0.55"/>
+</svg>
